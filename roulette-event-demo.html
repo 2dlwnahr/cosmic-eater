@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E85D2A" id="themeColorMeta">
+<meta name="description" content="브랜드 이벤트용 HTML5 룰렛 미니게임 데모 — 외부 CDN 없음, 개인정보 미수집">
+<title>룰렛 이벤트</title>
+<style>
+/* ============================================================
+   브랜드 컬러는 아래 :root 변수를 JS가 BRAND_CONFIG 값으로 덮어씁니다.
+   ============================================================ */
+:root{
+  --main:#E85D2A;
+  --main-dark:#B8431A;
+  --main-soft:rgba(232,93,42,.12);
+  --accent:#FFC94D;
+  --accent-soft:rgba(255,201,77,.22);
+  --bg:#FFF7EF;
+  --card:#FFFFFF;
+  --text:#2A1A12;
+  --muted:rgba(42,26,18,.62);
+  --line:rgba(42,26,18,.10);
+  --shadow:0 18px 40px rgba(42,26,18,.16);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+[hidden]{display:none !important;}
+html,body{margin:0; padding:0;}
+html{background:var(--bg);}
+body{
+  min-height:100vh; min-height:100dvh;
+  margin:0; color:var(--text); background:var(--bg);
+  font-family:-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Segoe UI', sans-serif;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+  overscroll-behavior-y:none;
+  -webkit-user-select:none; user-select:none;
+  -webkit-touch-callout:none;
+  touch-action:manipulation;
+}
+button{font-family:inherit; color:inherit; border:none; background:none; padding:0; margin:0; cursor:pointer; appearance:none; -webkit-appearance:none;}
+a{color:inherit;}
+
+.stage{display:flex; flex-direction:column; flex:1 1 auto; min-height:0;}
+#app{
+  position:relative;
+  min-height:100vh; min-height:100dvh;
+  max-width:480px; margin:0 auto;
+  display:flex; flex-direction:column;
+  padding: calc(10px + env(safe-area-inset-top)) 18px calc(12px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(120% 60% at 50% -10%, var(--main-soft) 0%, transparent 62%),
+    radial-gradient(90% 45% at 100% 108%, var(--accent-soft) 0%, transparent 70%),
+    var(--bg);
+  overflow:hidden;
+}
+
+/* ================= top bar ================= */
+.topbar{display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none;}
+.brand-chip{
+  display:inline-flex; align-items:center; gap:7px;
+  max-width:78%; min-width:0;
+  padding:7px 13px 7px 8px; border-radius:999px;
+  background:var(--card); border:1px solid var(--line);
+  box-shadow:0 4px 14px rgba(42,26,18,.07);
+  font-size:14px; font-weight:800; letter-spacing:-.01em;
+}
+.brand-logo{
+  flex:none; width:28px; height:28px; border-radius:50%;
+  display:grid; place-items:center; font-size:15px; line-height:1;
+  background:var(--main-soft);
+}
+#brandName{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.icon-btn{
+  flex:none; width:44px; height:44px; border-radius:50%;
+  display:grid; place-items:center; font-size:19px; line-height:1;
+  background:var(--card); border:1px solid var(--line);
+  box-shadow:0 4px 14px rgba(42,26,18,.07);
+  transition:transform .08s ease, background .15s ease;
+}
+.icon-btn:active{transform:scale(.93);}
+.icon-btn[aria-pressed="true"]{opacity:.62;}
+
+/* ================= hero ================= */
+.hero{flex:none; text-align:center; padding:14px 2px 6px;}
+.kicker{
+  margin:0 0 4px; font-size:11px; font-weight:800; letter-spacing:.16em;
+  color:var(--main); text-transform:uppercase;
+}
+#eventTitle{
+  margin:0; font-size:clamp(21px, 6vw, 28px); line-height:1.24;
+  font-weight:900; letter-spacing:-.03em; word-break:keep-all;
+}
+#eventSubtitle{
+  margin:7px auto 0; max-width:330px;
+  font-size:13.5px; line-height:1.5; color:var(--muted); word-break:keep-all;
+}
+
+/* ================= wheel ================= */
+.wheel-area{
+  flex:1 1 auto; min-height:0;
+  display:flex; align-items:center; justify-content:center;
+  padding:8px 0 4px;
+}
+.wheel-frame{
+  position:relative;
+  width:min(84vw, 348px);
+  width:min(84vw, 348px, 42dvh);
+  aspect-ratio:1 / 1;
+  border-radius:50%;
+  background:var(--card);
+  box-shadow:0 0 0 8px var(--card), 0 18px 44px rgba(42,26,18,.20), 0 0 0 12px var(--accent-soft);
+}
+.wheel-frame::before{
+  content:''; position:absolute; inset:-12px; border-radius:50%;
+  border:2px solid var(--accent); opacity:.75; pointer-events:none;
+  animation:haloPulse 2.6s ease-in-out infinite;
+}
+.wheel-frame.spinning::before{animation-duration:.8s;}
+@keyframes haloPulse{0%,100%{transform:scale(1); opacity:.55;} 50%{transform:scale(1.025); opacity:.95;}}
+#wheelCanvas{
+  position:absolute; inset:0; width:100%; height:100%; display:block;
+  border-radius:50%;
+}
+.pointer{
+  position:absolute; top:-16px; left:50%; z-index:4;
+  width:32px; height:44px; transform:translateX(-50%);
+  filter:drop-shadow(0 3px 3px rgba(42,26,18,.30));
+  pointer-events:none;
+}
+.pointer::before{
+  content:''; position:absolute; left:50%; top:0; transform:translateX(-50%);
+  width:26px; height:26px; border-radius:50%;
+  background:var(--main); border:3px solid var(--card);
+}
+.pointer::after{
+  content:''; position:absolute; left:50%; top:13px; transform:translateX(-50%);
+  width:0; height:0;
+  border-left:12px solid transparent; border-right:12px solid transparent;
+  border-top:25px solid var(--main);
+}
+.hub{
+  position:absolute; left:50%; top:50%; z-index:3;
+  width:21%; aspect-ratio:1 / 1; transform:translate(-50%,-50%);
+  border-radius:50%; display:grid; place-items:center;
+  background:var(--card); border:4px solid var(--accent);
+  box-shadow:0 4px 12px rgba(42,26,18,.18);
+  color:var(--main); font-size:clamp(11px, 3.4vw, 14px); font-weight:900; letter-spacing:.04em;
+  pointer-events:none;
+}
+
+/* ================= action ================= */
+.action-area{flex:none; display:flex; flex-direction:column; align-items:center; gap:18px; padding-top:10px; padding-bottom:6px;}
+.primary-btn{
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  width:100%; max-width:340px; min-height:56px; padding:14px 22px;
+  border-radius:999px; text-decoration:none;
+  background:linear-gradient(180deg, var(--main) 0%, var(--main-dark) 100%);
+  color:#fff; font-size:18px; font-weight:800; letter-spacing:-.01em;
+  box-shadow:0 7px 0 var(--main-dark), 0 14px 26px var(--main-soft);
+  transition:transform .09s ease, box-shadow .09s ease, filter .15s ease;
+}
+.primary-btn:active{transform:translateY(4px); box-shadow:0 3px 0 var(--main-dark), 0 8px 18px var(--main-soft);}
+.primary-btn:disabled{filter:grayscale(.25); opacity:.72; cursor:default;}
+.primary-btn:hover{filter:brightness(1.04);}
+.note{
+  margin:0; padding:0 6px; text-align:center;
+  font-size:11.5px; line-height:1.45; color:var(--muted); word-break:keep-all;
+}
+.footer-note{
+  flex:none; margin:10px 0 0; text-align:center;
+  font-size:11px; line-height:1.5; color:var(--muted); word-break:keep-all;
+}
+
+/* ================= result overlay ================= */
+.overlay{
+  position:fixed; inset:0; z-index:60;
+  display:grid; place-items:center;
+  padding:20px 16px calc(20px + env(safe-area-inset-bottom));
+}
+.overlay-backdrop{
+  position:absolute; inset:0; background:rgba(18,10,6,.48);
+  -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);
+  opacity:0; transition:opacity .22s ease;
+}
+.overlay.show .overlay-backdrop{opacity:1;}
+.result-card{
+  position:relative; z-index:1;
+  width:100%; max-width:400px; max-height:92vh; max-height:92dvh; overflow-y:auto;
+  padding:26px 22px 22px; border-radius:28px; text-align:center;
+  background:var(--card); color:var(--text);
+  box-shadow:0 24px 60px rgba(18,10,6,.35);
+  transform:translateY(26px) scale(.95); opacity:0;
+  transition:transform .28s cubic-bezier(.2,1.35,.4,1), opacity .2s ease;
+  -webkit-overflow-scrolling:touch;
+}
+.overlay.show .result-card{transform:translateY(0) scale(1); opacity:1;}
+.result-ribbon{
+  display:inline-flex; align-items:center; gap:5px;
+  padding:6px 14px; border-radius:999px;
+  background:var(--main-soft); color:var(--main);
+  font-size:12px; font-weight:800; letter-spacing:.04em;
+}
+.result-emoji{
+  width:76px; height:76px; margin:12px auto 6px; border-radius:50%;
+  display:grid; place-items:center; font-size:38px; line-height:1;
+  background:radial-gradient(circle at 35% 30%, var(--accent-soft), var(--main-soft));
+  animation:emojiPop .5s cubic-bezier(.2,1.6,.4,1) .1s both;
+}
+@keyframes emojiPop{from{transform:scale(.4) rotate(-12deg); opacity:0;} to{transform:scale(1) rotate(0); opacity:1;}}
+#resultTitle{margin:0; font-size:23px; font-weight:900; letter-spacing:-.03em; line-height:1.25;}
+#resultSubtitle{margin:7px 4px 0; font-size:13px; line-height:1.5; color:var(--muted); word-break:keep-all;}
+.prize-name{
+  display:inline-block; margin:14px 0 0; padding:10px 18px;
+  border-radius:16px; background:var(--main-soft); color:var(--main);
+  font-size:19px; font-weight:900; letter-spacing:-.02em; word-break:keep-all;
+}
+.coupon-box{
+  margin:14px 0 0; padding:14px 14px 12px;
+  border:2px dashed var(--main); border-radius:18px;
+  background:var(--main-soft);
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+}
+.coupon-label{font-size:11px; font-weight:800; letter-spacing:.12em; color:var(--main); opacity:.9;}
+.coupon-code{
+  max-width:100%; word-break:break-all;
+  font-family:ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size:clamp(20px, 6vw, 26px); font-weight:800; letter-spacing:.06em; color:var(--text);
+  -webkit-user-select:text; user-select:text;
+}
+.ghost-btn{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-height:40px; padding:9px 18px; border-radius:999px;
+  border:1.5px solid var(--line); background:var(--card);
+  font-size:13.5px; font-weight:700; color:var(--text);
+  transition:transform .08s ease, background .15s ease;
+}
+.ghost-btn:active{transform:scale(.96); background:var(--main-soft);}
+.ghost-btn.wide{width:100%; min-height:50px; font-size:15.5px; margin-top:10px;}
+#copyBtn{border-color:var(--main); color:var(--main); background:var(--card);}
+.copy-hint{min-height:16px; margin:0; font-size:11.5px; color:var(--main); font-weight:700;}
+.prize-desc{margin:12px 4px 0; font-size:13px; line-height:1.55; color:var(--muted); word-break:keep-all;}
+.link-btn{margin-top:14px; min-height:50px; font-size:15.5px; animation:none;}
+.result-card .ghost-btn.wide:active{transform:translateY(2px);}
+
+/* ================= confetti ================= */
+.confetti-layer{position:fixed; inset:0; z-index:90; pointer-events:none; overflow:hidden;}
+.confetti-piece{
+  position:absolute; top:-8vh; display:block; opacity:0;
+  animation-name:confettiFall; animation-timing-function:cubic-bezier(.18,.62,.42,1); animation-fill-mode:both;
+  will-change:transform,opacity;
+}
+@keyframes confettiFall{
+  0%{transform:translate3d(0,-10vh,0) rotate(0deg); opacity:0;}
+  8%{opacity:1;}
+  100%{transform:translate3d(var(--drift,0px), 112vh, 0) rotate(calc(540deg + var(--rot,0deg))); opacity:.92;}
+}
+
+/* ================= small / short screens ================= */
+@media (max-height: 640px){
+  .hero{padding-top:8px;}
+  #eventSubtitle{font-size:12.5px; margin-top:4px;}
+  .footer-note{margin-top:6px;}
+  .primary-btn{min-height:52px;}
+  .result-card{padding:20px 18px 18px;}
+  .result-emoji{width:60px; height:60px; font-size:30px; margin:8px auto 4px;}
+}
+@media (max-height: 590px){
+  .kicker{display:none;}
+  .hero{padding-top:4px;}
+  #eventTitle{font-size:20px;}
+  #eventSubtitle{font-size:11.5px; margin-top:3px;}
+  .wheel-frame{width:min(72vw, 280px, 36dvh);}
+  .action-area{gap:8px; padding-top:4px;}
+  .primary-btn{min-height:48px; font-size:16.5px;}
+  #probNote{font-size:10.5px; line-height:1.35;}
+  .footer-note{font-size:10px; margin-top:4px;}
+}
+@media (min-width: 700px){
+  body{background:#F3EAE0;}
+  #app{min-height:min(calc(100vh - 48px), 880px); min-height:min(calc(100dvh - 48px), 880px); margin:24px auto; border-radius:36px; box-shadow:var(--shadow); overflow:hidden;}
+}
+@media (prefers-reduced-motion: reduce){
+  .primary-btn, .wheel-frame::before, .result-emoji{animation:none !important;}
+  .confetti-piece{display:none;}
+  .overlay .result-card{transition:none;}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand-chip">
+      <span class="brand-logo" id="logoBadge" aria-hidden="true">🥐</span>
+      <span id="brandName">브랜드명</span>
+    </div>
+    <button id="muteBtn" class="icon-btn" type="button" aria-label="효과음 끄기" aria-pressed="false">🔊</button>
+  </header>
+
+  <main class="stage">
+    <section class="hero">
+      <p class="kicker" id="eventKicker">LUCKY ROULETTE</p>
+      <h1 id="eventTitle">이벤트 제목</h1>
+      <p id="eventSubtitle">이벤트 안내 문구</p>
+    </section>
+
+    <section class="wheel-area" aria-label="행운의 룰렛">
+      <div class="wheel-frame" id="wheelFrame">
+        <canvas id="wheelCanvas" width="640" height="640" role="img" aria-label="룰렛 판"></canvas>
+        <div class="pointer" aria-hidden="true"></div>
+        <div class="hub" id="hub" aria-hidden="true">GO</div>
+      </div>
+    </section>
+
+    <div class="action-area">
+      <button id="spinBtn" class="primary-btn" type="button">룰렛 돌리기</button>
+      <p id="probNote" class="note"></p>
+    </div>
+  </main>
+
+  <p id="footerNote" class="footer-note"></p>
+</div>
+
+<div id="resultOverlay" class="overlay" hidden>
+  <div class="overlay-backdrop" id="resultBackdrop"></div>
+  <section class="result-card" id="resultCard" role="dialog" aria-modal="true" aria-labelledby="resultTitle" tabindex="-1">
+    <div class="result-ribbon" id="resultRibbon">🎉 당첨 결과</div>
+    <div class="result-emoji" id="resultEmoji" aria-hidden="true">🎁</div>
+    <h2 id="resultTitle">축하해요!</h2>
+    <p id="resultSubtitle"></p>
+    <div class="prize-name" id="resultPrize"></div>
+    <div class="coupon-box" id="couponBox">
+      <span class="coupon-label" id="couponLabel">쿠폰코드</span>
+      <strong class="coupon-code" id="couponCode"></strong>
+      <button id="copyBtn" class="ghost-btn" type="button">복사하기</button>
+      <p class="copy-hint" id="copyHint" role="status" aria-live="polite"></p>
+    </div>
+    <p class="prize-desc" id="resultDesc"></p>
+    <a id="linkBtn" class="primary-btn link-btn" target="_blank" rel="noopener noreferrer" hidden>이동하기</a>
+    <button id="retryBtn" class="ghost-btn wide" type="button">다시 돌리기</button>
+  </section>
+</div>
+<div id="confettiLayer" class="confetti-layer" aria-hidden="true"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   [1] BRAND_CONFIG — 여기만 수정하면 브랜드 맞춤 룰렛 완성!
+   ------------------------------------------------------------
+   - wheel: 6~8개 칸을 권장합니다. weight(가중치)가 클수록 잘 나오며,
+     칸의 각도와 당첨 확률이 weight 비율에 그대로 비례합니다.
+   - coupon: 빈 문자열('')이면 "꽁" 칸으로 처리되어 쿠폰함이 숨겨집니다.
+   - linkUrl: 외부 이동 버튼 주소. 비워 두면 버튼이 숨겨집니다.
+   - 개인정보(이름·전화번호·이메일)를 받지 않고 즉시 결과를 보여줍니다.
+   ============================================================ */
+var BRAND_CONFIG = {
+  brandName: '달콤베이커리',
+  logoEmoji: '🥐',
+  eventKicker: 'LUCKY ROULETTE EVENT',
+  eventTitle: '신메뉴 크루아상 출시 기념 룰렛!',
+  eventSubtitle: '버튼을 눌러 룰렛을 돌리고, 행운의 쿠폰을 바로 받아가세요.',
+
+  mainColor: '#E85D2A',        // 브랜드 메인 컬러 (버튼·강조)
+  accentColor: '#FFC94D',      // 포인트 컬러 (테두리·불빛)
+  bgColor: '#FFF7EF',          // 페이지 배경
+  textColor: '#2A1A12',        // 기본 글자색
+
+  hubText: 'GO',               // 룰렛 가운데 원 안의 짧은 문구
+  spinButtonText: '룰렛 돌리기',
+  spinningButtonText: '룰렛이 돌아가는 중…',
+  retryButtonText: '다시 돌리기',
+  resultRibbon: '🎉 당첨 결과',
+  resultTitle: '축하해요! 🎉',
+  resultSubtitle: '아래 쿠폰을 복사하거나 화면 캡처해서 매장·온라인 주문 시 사용하세요.',
+  resultEmoji: '🎉',
+  noPrizeTitle: '아쉽지만 다음 기회에!',
+  noPrizeSubtitle: '이번엔 쿠폰이 나오지 않았어요. 한 번 더 도전해 보세요!',
+  noPrizeEmoji: '🍀',
+  couponLabel: '쿠폰코드',
+  copyButtonText: '복사하기',
+  copiedHint: '복사됐어요! 쿠폰 코드를 붙여넣어 사용하세요.',
+  copyFallbackHint: '복사가 안 되면 코드를 길게 눌러 직접 선택해 주세요.',
+
+  linkUrl: '',                 // 예: 이벤트 페이지 주소. 비워 두면 버튼 숨김
+  linkLabel: '이벤트 페이지로 이동',
+
+  footerNote: '개인정보(전화번호·이메일 등)는 전혀 수집하지 않아요. 결과는 이 화면에서만 확인됩니다.',
+  showProbabilities: true,     // 당첨 확률을 아래에 작게 표시
+  soundDefaultOn: true,        // false면 처음부터 음소거
+  oneSpinPerVisit: false,      // true면 새로고침 전까지 1회만 돌리기 (저장 없음)
+  spinDurationMs: 5200,        // 회전 시간(ms)
+
+  wheel: [
+    { label:'10% 할인',        weight:14, coupon:'SWEET10',    emoji:'🎟️', desc:'전 메뉴 10% 할인 쿠폰 · 1회 사용' },
+    { label:'아메리카노 1+1',  weight:10, coupon:'CAFE1PLUS1', emoji:'☕',  desc:'아메리카노 주문 시 한 잔 더 · 1회 사용' },
+    { label:'크루아상 20% 할인', weight:14, coupon:'CRO20',    emoji:'🥐',  desc:'신메뉴 크루아상 20% 할인 쿠폰 · 1회 사용' },
+    { label:'케이크 5천원 할인', weight:14, coupon:'CAKE5K',   emoji:'🍰',  desc:'500원 이상 케이크 구매 시 5,000원 할인 · 1회 사용' },
+    { label:'아쉽지만 다음에',   weight:12, coupon:'',         emoji:'🍀',  desc:'이번엔 아쉽게 놓쳤어요. 다음 룰렛에서 행운을 잡아요!' },
+    { label:'디저트 15% 할인',   weight:12, coupon:'DESSERT15', emoji:'🍪', desc:'디저트 전 품목 15% 할인 쿠폰 · 1회 사용' },
+    { label:'텀블러 증정',      weight:12, coupon:'TUMBLER',   emoji:'🥤',  desc:'브랜드 텀블러 증정 · 매장 방문 수령 시 1인 1개' },
+    { label:'배달비 무료',      weight:12, coupon:'FREEDEL',   emoji:'🛵',  desc:'온라인 주문 배달비 무료 쿠폰 · 1회 사용' }
+  ]
+};
+
+/* ============================================================
+   [2] 상수 · 유틸
+   ============================================================ */
+var TAU = Math.PI * 2;
+var FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Segoe UI', sans-serif";
+
+function $(id){ return document.getElementById(id); }
+function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+function normalizeAngle(a){ a = a % TAU; if (a < 0) a += TAU; return a; }
+
+function parseHex(hex){
+  var h = String(hex || '').replace('#', '').trim();
+  if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return { r:0, g:0, b:0 };
+  return { r:parseInt(h.slice(0,2),16), g:parseInt(h.slice(2,4),16), b:parseInt(h.slice(4,6),16) };
+}
+function rgbStr(c){ return 'rgb(' + Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b) + ')'; }
+function mixHex(hexA, hexB, t){
+  var a = parseHex(hexA), b = parseHex(hexB);
+  return rgbStr({ r:a.r + (b.r - a.r) * t, g:a.g + (b.g - a.g) * t, b:a.b + (b.b - a.b) * t });
+}
+function rgbaHex(hex, alpha){
+  var c = parseHex(hex);
+  return 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',' + alpha + ')';
+}
+function luminance(hex){
+  var c = parseHex(hex);
+  function ch(v){ v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+}
+function readableOn(hex){
+  return luminance(hex) > 0.55 ? BRAND_CONFIG.textColor : '#ffffff';
+}
+function darkenHex(hex, amount){ return mixHex(hex, '#000000', amount); }
+
+/* ============================================================
+   [3] 상태
+   ============================================================ */
+var canvas = $('wheelCanvas');
+var ctx = canvas.getContext ? canvas.getContext('2d') : null;
+var wheelFrame = $('wheelFrame');
+var spinBtn = $('spinBtn');
+var muteBtn = $('muteBtn');
+var resultOverlay = $('resultOverlay');
+var confettiLayer = $('confettiLayer');
+var copyHint = $('copyHint');
+
+var rotation = 0;           // 현재 회전각 (rad, 시계방향)
+var spinning = false;
+var hasSpun = false;
+var rafId = null;
+var lastTickIndex = -1;
+var lastTickAt = 0;
+var muted = BRAND_CONFIG.soundDefaultOn === false;
+var audioCtx = null;
+var size = 320;
+var dpr = 1;
+var currentCoupon = '';
+
+/* ============================================================
+   [4] 효과음 (AudioContext 존재 체크 + 음소거)
+   ============================================================ */
+function getAudioCtx(){
+  if (muted) return null;
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
+    return audioCtx;
+  } catch (e) { return null; }
+}
+function tone(freq, dur, type, vol, delay, slideTo){
+  var c = getAudioCtx();
+  if (!c) return;
+  try {
+    var t0 = c.currentTime + (delay || 0);
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(Math.max(20, freq), t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol || 0.04), t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(t0); o.stop(t0 + dur + 0.03);
+  } catch (e) {}
+}
+function sfxTick(){ tone(1150, 0.028, 'square', 0.018); }
+function sfxClick(){ tone(560, 0.07, 'triangle', 0.04, 0, 820); }
+function sfxWin(){
+  var notes = [523, 659, 784, 1047, 1319];
+  for (var i = 0; i < notes.length; i++) tone(notes[i], 0.17, 'triangle', 0.05, i * 0.085);
+  tone(1568, 0.34, 'sine', 0.035, 0.44);
+}
+function sfxLose(){
+  tone(420, 0.16, 'triangle', 0.04, 0, 300);
+  tone(300, 0.22, 'triangle', 0.035, 0.14, 220);
+}
+
+/* ============================================================
+   [5] 룰렛 조각 계산 (weight 비례 각도)
+   ============================================================ */
+function getSlices(){
+  var items = BRAND_CONFIG.wheel || [];
+  var total = 0, i;
+  var weights = [];
+  for (i = 0; i < items.length; i++){
+    var w = Math.max(0.01, Number(items[i].weight) || 1);
+    weights.push(w);
+    total += w;
+  }
+  var slices = [];
+  var acc = 0;
+  for (i = 0; i < items.length; i++){
+    var start = acc / total * TAU;
+    acc += weights[i];
+    var end = acc / total * TAU;
+    slices.push({
+      index: i, item: items[i], weight: weights[i], total: total,
+      start: start, end: end, mid: (start + end) / 2
+    });
+  }
+  return slices;
+}
+
+function sliceIndexAtPointer(){
+  var slices = getSlices();
+  if (!slices.length) return -1;
+  // 화면 위쪽(포인터)에 해당하는 조각의 로컬 각도 = -rotation (mod 2π)
+  var local = normalizeAngle(-rotation);
+  for (var i = 0; i < slices.length; i++){
+    if (local >= slices[i].start && local < slices[i].end) return i;
+  }
+  return slices.length - 1;
+}
+
+/* ============================================================
+   [6] 캔버스 그리기
+   ============================================================ */
+function resizeCanvas(){
+  var rect = wheelFrame.getBoundingClientRect();
+  size = Math.max(180, Math.round(rect.width || 320));
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.width = Math.round(size * dpr);
+  canvas.height = Math.round(size * dpr);
+  drawWheel();
+}
+
+function drawLabel(s, R, fillColor){
+  var arc = s.end - s.start;
+  if (arc < 0.20) return;
+  var a = -Math.PI / 2 + s.mid;   // 캔버스 각도 (0 = 3시, 위쪽 = -π/2)
+  ctx.save();
+  ctx.rotate(a);
+  var ideal = size * (0.036 + Math.min(0.024, arc * 0.022));
+  var fsize = clamp(ideal, 10, size * 0.058);
+  var text = String(s.item.label || '');
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 ' + fsize.toFixed(1) + 'px ' + FONT_STACK;
+  var maxW = R * 0.60;
+  while (ctx.measureText(text).width > maxW && fsize > 8.5){
+    fsize -= 0.7;
+    ctx.font = '800 ' + fsize.toFixed(1) + 'px ' + FONT_STACK;
+  }
+  ctx.fillStyle = fillColor;
+  var flip = Math.cos(a) < 0;   // 왼쪽 반원이면 글자가 뒤집히지 않게 180도 회전
+  if (flip){
+    ctx.rotate(Math.PI);
+    ctx.textAlign = 'left';
+    ctx.fillText(text, -(R - size * 0.055), 0);
+  } else {
+    ctx.textAlign = 'right';
+    ctx.fillText(text, R - size * 0.055, 0);
+  }
+  ctx.restore();
+}
+
+function drawWheel(){
+  if (!ctx) return;
+  var W = size;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, W);
+  var cx = W / 2, cy = W / 2;
+  var R = W / 2 - W * 0.022;
+  var slices = getSlices();
+  if (!slices.length) return;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rotation);
+
+  for (var i = 0; i < slices.length; i++){
+    var s = slices[i];
+    var a0 = -Math.PI / 2 + s.start;
+    var a1 = -Math.PI / 2 + s.end;
+    var baseColor = s.item.color || (s.index % 2 === 0
+      ? BRAND_CONFIG.mainColor
+      : mixHex(BRAND_CONFIG.mainColor, '#ffffff', 0.26));
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R, a0, a1);
+    ctx.closePath();
+    ctx.fillStyle = baseColor;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, W * 0.004);
+    ctx.strokeStyle = 'rgba(255,255,255,.82)';
+    ctx.stroke();
+    drawLabel(s, R, readableOn(s.item.color || (s.index % 2 === 0 ? BRAND_CONFIG.mainColor : mixHex(BRAND_CONFIG.mainColor, '#ffffff', 0.26))));
+  }
+
+  // 바깥 테두리 불빛 점
+  var bulbCount = Math.max(12, slices.length * 2);
+  for (var b = 0; b < bulbCount; b++){
+    var ang = (b / bulbCount) * TAU - Math.PI / 2;
+    var bx = Math.cos(ang) * (R - W * 0.020);
+    var by = Math.sin(ang) * (R - W * 0.020);
+    ctx.beginPath();
+    ctx.arc(bx, by, W * 0.0085, 0, TAU);
+    ctx.fillStyle = (b % 2 === 0) ? '#ffffff' : BRAND_CONFIG.accentColor;
+    ctx.globalAlpha = 0.92;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  // 림(테두리 링)
+  ctx.beginPath();
+  ctx.arc(cx, cy, R + W * 0.012, 0, TAU);
+  ctx.lineWidth = Math.max(3, W * 0.024);
+  ctx.strokeStyle = BRAND_CONFIG.accentColor;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R + W * 0.024, 0, TAU);
+  ctx.lineWidth = Math.max(1, W * 0.004);
+  ctx.strokeStyle = 'rgba(0,0,0,.10)';
+  ctx.stroke();
+}
+
+/* ============================================================
+   [7] 회전 로직
+   ============================================================ */
+function pickOutcome(){
+  var slices = getSlices();
+  var total = slices.length ? slices[0].total : 0;
+  var r = Math.random() * total;
+  var acc = 0;
+  for (var i = 0; i < slices.length; i++){
+    acc += slices[i].weight;
+    if (r < acc) return slices[i];
+  }
+  return slices[slices.length - 1];
+}
+
+function prefersReducedMotion(){
+  try {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) { return false; }
+}
+
+function setSpinButtonBusy(busy){
+  spinBtn.disabled = busy;
+  spinBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
+  spinBtn.textContent = busy ? BRAND_CONFIG.spinningButtonText : BRAND_CONFIG.spinButtonText;
+  if (busy) wheelFrame.classList.add('spinning');
+  else wheelFrame.classList.remove('spinning');
+}
+
+function spin(){
+  if (spinning) return;
+  if (BRAND_CONFIG.oneSpinPerVisit && hasSpun) return;
+  if (!(BRAND_CONFIG.wheel && BRAND_CONFIG.wheel.length)) return;
+
+  spinning = true;
+  hasSpun = true;
+  setSpinButtonBusy(true);
+  hideResult();
+  sfxClick();
+
+  var slice = pickOutcome();
+  var arc = slice.end - slice.start;
+  var jitter = (Math.random() - 0.5) * arc * 0.62;   // 조각 안쪽에서 멈추도록
+  var startRot = rotation;
+  var targetMod = normalizeAngle(-slice.mid + jitter);
+  var delta = targetMod - normalizeAngle(startRot);
+  if (delta < 0) delta += TAU;
+  var turns = 5 + Math.floor(Math.random() * 2);
+  var totalDelta = turns * TAU + delta;
+  var duration = Math.max(1200, Number(BRAND_CONFIG.spinDurationMs) || 5200);
+  if (prefersReducedMotion()) duration = Math.min(duration, 900);
+
+  var t0 = null;
+  lastTickIndex = -1;
+  lastTickAt = 0;
+
+  function frame(now){
+    if (t0 === null) t0 = now;
+    var t = clamp((now - t0) / duration, 0, 1);
+    var eased = 1 - Math.pow(1 - t, 5);   // 부드럽게 감속하는 물리 곡선
+    rotation = startRot + totalDelta * eased;
+    drawWheel();
+
+    var under = sliceIndexAtPointer();
+    if (under !== lastTickIndex){
+      lastTickIndex = under;
+      if (t < 0.985 && now - lastTickAt > 45){ lastTickAt = now; sfxTick(); }
+    }
+    if (t < 1){
+      rafId = window.requestAnimationFrame(frame);
+    } else {
+      rafId = null;
+      rotation = normalizeAngle(startRot + totalDelta);
+      drawWheel();
+      finishSpin(slice.item);
+    }
+  }
+  rafId = window.requestAnimationFrame(frame);
+}
+
+function finishSpin(item){
+  spinning = false;
+  setSpinButtonBusy(false);
+  if (BRAND_CONFIG.oneSpinPerVisit && hasSpun){
+    spinBtn.disabled = true;
+    spinBtn.textContent = '참여 완료!';
+  }
+  showResult(item);
+  if (item.coupon) sfxWin(); else sfxLose();
+  launchConfetti();
+}
+
+/* ============================================================
+   [8] 결과 화면
+   ============================================================ */
+function showResult(item){
+  var hasCoupon = !!(item.coupon && String(item.coupon).replace(/\s/g, ''));
+  currentCoupon = hasCoupon ? String(item.coupon) : '';
+
+  $('resultRibbon').textContent = BRAND_CONFIG.resultRibbon || '결과';
+  $('resultEmoji').textContent = item.emoji || (hasCoupon ? (BRAND_CONFIG.resultEmoji || '🎉') : (BRAND_CONFIG.noPrizeEmoji || '🍀'));
+  $('resultTitle').textContent = hasCoupon ? BRAND_CONFIG.resultTitle : BRAND_CONFIG.noPrizeTitle;
+  $('resultSubtitle').textContent = hasCoupon ? BRAND_CONFIG.resultSubtitle : BRAND_CONFIG.noPrizeSubtitle;
+  $('resultPrize').textContent = item.label || '';
+  $('resultDesc').textContent = item.desc || '';
+  $('couponBox').hidden = !hasCoupon;
+  $('couponLabel').textContent = BRAND_CONFIG.couponLabel || '쿠폰코드';
+  $('couponCode').textContent = hasCoupon ? currentCoupon : '';
+  $('copyBtn').textContent = BRAND_CONFIG.copyButtonText || '복사하기';
+  copyHint.textContent = '';
+
+  var linkBtn = $('linkBtn');
+  var linkUrl = String(BRAND_CONFIG.linkUrl || '').replace(/^\s+|\s+$/g, '');
+  if (linkUrl){
+    linkBtn.hidden = false;
+    linkBtn.href = linkUrl;
+    linkBtn.textContent = BRAND_CONFIG.linkLabel || '이동하기';
+  } else {
+    linkBtn.hidden = true;
+    linkBtn.removeAttribute('href');
+  }
+  $('retryBtn').textContent = BRAND_CONFIG.retryButtonText || '다시 돌리기';
+  $('retryBtn').hidden = false;
+
+  resultOverlay.hidden = false;
+  resultOverlay.classList.remove('show');
+  // 강제 리플로우 후 등장 애니메이션
+  void resultOverlay.offsetWidth;
+  resultOverlay.classList.add('show');
+  try { $('resultCard').focus({ preventScroll: true }); } catch (e) {}
+}
+
+function hideResult(){
+  resultOverlay.classList.remove('show');
+  resultOverlay.hidden = true;
+}
+
+function closeResult(){
+  hideResult();
+  if (!spinning && !(BRAND_CONFIG.oneSpinPerVisit && hasSpun)){
+    spinBtn.disabled = false;
+    spinBtn.textContent = BRAND_CONFIG.spinButtonText;
+  }
+}
+
+function copyCoupon(){
+  if (!currentCoupon) return;
+  var ok = function(){
+    copyHint.textContent = BRAND_CONFIG.copiedHint || '복사됐어요!';
+    sfxClick();
+  };
+  var fallback = function(){
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = currentCoupon;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, currentCoupon.length);
+      var done = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (done) ok();
+      else copyHint.textContent = BRAND_CONFIG.copyFallbackHint || '코드를 길게 눌러 직접 복사해 주세요.';
+    } catch (e) {
+      copyHint.textContent = BRAND_CONFIG.copyFallbackHint || '코드를 길게 눌러 직접 복사해 주세요.';
+    }
+  };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(currentCoupon).then(ok, fallback);
+    } else {
+      fallback();
+    }
+  } catch (e) { fallback(); }
+}
+
+/* ============================================================
+   [9] 축하 이펙트 (DOM 컨페티)
+   ============================================================ */
+function launchConfetti(){
+  if (prefersReducedMotion()) return;
+  confettiLayer.innerHTML = '';
+  var colors = [BRAND_CONFIG.mainColor, BRAND_CONFIG.accentColor, '#ffffff', '#ff8fb1', '#7ad7ff', '#9be48f'];
+  var count = 64;
+  for (var i = 0; i < count; i++){
+    var p = document.createElement('i');
+    p.className = 'confetti-piece';
+    var sz = 6 + Math.random() * 8;
+    p.style.left = (Math.random() * 100).toFixed(1) + 'vw';
+    p.style.width = sz.toFixed(1) + 'px';
+    p.style.height = (sz * (0.45 + Math.random() * 0.9)).toFixed(1) + 'px';
+    p.style.background = colors[i % colors.length];
+    p.style.animationDelay = (Math.random() * 0.35).toFixed(2) + 's';
+    p.style.animationDuration = (1.7 + Math.random() * 1.4).toFixed(2) + 's';
+    p.style.setProperty('--drift', ((Math.random() - 0.5) * 140).toFixed(0) + 'px');
+    p.style.setProperty('--rot', (Math.random() * 360).toFixed(0) + 'deg');
+    if (Math.random() < 0.4) p.style.borderRadius = '50%';
+    confettiLayer.appendChild(p);
+  }
+  window.setTimeout(function(){
+    confettiLayer.innerHTML = '';
+  }, 3800);
+}
+
+/* ============================================================
+   [10] 테마 · 문구 적용 및 초기화
+   ============================================================ */
+function applyTheme(){
+  var root = document.documentElement;
+  root.style.setProperty('--main', BRAND_CONFIG.mainColor);
+  root.style.setProperty('--main-dark', darkenHex(BRAND_CONFIG.mainColor, 0.26));
+  root.style.setProperty('--main-soft', rgbaHex(BRAND_CONFIG.mainColor, 0.12));
+  root.style.setProperty('--accent', BRAND_CONFIG.accentColor);
+  root.style.setProperty('--accent-soft', rgbaHex(BRAND_CONFIG.accentColor, 0.24));
+  root.style.setProperty('--bg', BRAND_CONFIG.bgColor);
+  root.style.setProperty('--text', BRAND_CONFIG.textColor);
+  var meta = $('themeColorMeta');
+  if (meta) meta.setAttribute('content', BRAND_CONFIG.mainColor);
+}
+
+function applyCopy(){
+  document.title = BRAND_CONFIG.brandName + ' · ' + BRAND_CONFIG.eventTitle;
+  $('brandName').textContent = BRAND_CONFIG.brandName;
+  $('logoBadge').textContent = BRAND_CONFIG.logoEmoji || '🎁';
+  $('eventKicker').textContent = BRAND_CONFIG.eventKicker || '';
+  $('eventTitle').textContent = BRAND_CONFIG.eventTitle;
+  $('eventSubtitle').textContent = BRAND_CONFIG.eventSubtitle || '';
+  $('hub').textContent = BRAND_CONFIG.hubText || 'GO';
+  spinBtn.textContent = BRAND_CONFIG.spinButtonText || '룰렛 돌리기';
+  $('footerNote').textContent = BRAND_CONFIG.footerNote || '';
+
+  var noteEl = $('probNote');
+  if (BRAND_CONFIG.showProbabilities){
+    var slices = getSlices();
+    var parts = [];
+    for (var i = 0; i < slices.length; i++){
+      var pct = Math.round(slices[i].weight / slices[i].total * 100);
+      parts.push(slices[i].item.label + ' ' + pct + '%');
+    }
+    noteEl.textContent = '당첨 확률 · ' + parts.join(' / ');
+  } else {
+    noteEl.textContent = '';
+  }
+}
+
+function updateMuteUI(){
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  muteBtn.setAttribute('aria-label', muted ? '효과음 켜기' : '효과음 끄기');
+}
+
+function bindEvents(){
+  spinBtn.addEventListener('click', spin);
+  wheelFrame.addEventListener('click', function(){
+    if (!spinning) spin();
+  });
+  muteBtn.addEventListener('click', function(){
+    muted = !muted;
+    updateMuteUI();
+    if (!muted) sfxClick();
+  });
+  $('retryBtn').addEventListener('click', function(){
+    closeResult();
+    sfxClick();
+  });
+  $('resultBackdrop').addEventListener('click', function(){
+    if (!spinning) closeResult();
+  });
+  $('copyBtn').addEventListener('click', copyCoupon);
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && !resultOverlay.hidden && !spinning) closeResult();
+  });
+  var resizeTimer = null;
+  function onResize(){
+    if (resizeTimer) window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(resizeCanvas, 60);
+  }
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
+  if (typeof ResizeObserver === 'function'){
+    try {
+      var ro = new ResizeObserver(onResize);
+      ro.observe(wheelFrame);
+    } catch (e) {}
+  }
+}
+
+applyTheme();
+applyCopy();
+updateMuteUI();
+bindEvents();
+resizeCanvas();
+if (document.fonts && document.fonts.ready && document.fonts.ready.then){
+  document.fonts.ready.then(function(){ resizeCanvas(); });
+}
+
+/* 테스트/검증용 읽기 전용 핸들 (동작에는 영향 없음) */
+window.__ROULETTE_DEMO__ = {
+  config: BRAND_CONFIG,
+  getSlices: getSlices,
+  getRotation: function(){ return rotation; },
+  isSpinning: function(){ return spinning; }
+};
+
+})();
+</script>
+</body>
+</html>
